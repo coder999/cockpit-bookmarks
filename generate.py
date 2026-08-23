@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """
 cockpit-bookmarks — generate a Cockpit plugin that shows your own
-bookmarks as their own section in Cockpit's side nav, each one rendering
-its target URL in an iframe within the Cockpit app itself.
+bookmarks as their own section in Cockpit's side nav. Each entry opens
+its target URL in a new tab.
+
+(An earlier version of this tool rendered the target in an iframe inside
+Cockpit itself. That doesn't work for anything behind an auth gate that
+sends X-Frame-Options/CSP frame-ancestors on its login page — Cloudflare
+Access does exactly this, and most SSO providers do too, as standard
+anti-clickjacking hardening on login pages. There's no way around that
+from this side. New-tab links work reliably regardless.)
 
 Usage:
     python3 generate.py bookmarks.json
     python3 generate.py bookmarks.json --target ~/.local/share/cockpit/bookmarks
     sudo python3 generate.py bookmarks.json --system
 
-See bookmarks.example.json for the config format and README.md for the
-full picture (including the iframe caveats worth knowing before you rely
-on this for external sites).
+See bookmarks.example.json for the config format and README.md for more.
 """
 import argparse
 import html
@@ -21,18 +26,31 @@ import re
 import sys
 from pathlib import Path
 
-IFRAME_TEMPLATE = """<!doctype html>
+LINK_TEMPLATE = """<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
 <title>{title}</title>
 <style>
-  html, body {{ margin: 0; padding: 0; height: 100%; }}
-  iframe {{ width: 100%; height: 100%; border: 0; display: block; }}
+  html, body {{
+    margin: 0; padding: 0; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f0f0f0;
+  }}
+  a {{
+    padding: 0.9em 1.6em;
+    font-size: 1.1em;
+    text-decoration: none;
+    color: #fff;
+    background: #0066cc;
+    border-radius: 0.4em;
+  }}
+  a:hover {{ background: #0055aa; }}
 </style>
 </head>
 <body>
-<iframe src="{src}" title="{title}"></iframe>
+<a href="{href}" target="_blank" rel="noopener noreferrer">Open {title} &#8599;</a>
 </body>
 </html>
 """
@@ -99,9 +117,9 @@ def main() -> None:
 
         menu[slug] = {"label": name, "order": (i + 1) * 10}
 
-        html_out = IFRAME_TEMPLATE.format(
+        html_out = LINK_TEMPLATE.format(
             title=html.escape(name),
-            src=html.escape(url, quote=True),
+            href=html.escape(url, quote=True),
         )
         (target / f"{slug}.html").write_text(html_out)
 

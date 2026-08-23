@@ -1,14 +1,21 @@
 # cockpit-bookmarks
 
 Add your own bookmarks to [Cockpit](https://cockpit-project.org/)'s side
-navigation — each one gets its own entry in a new "Bookmarks" section, and
-clicking it renders the target URL in an iframe right inside Cockpit,
-rather than opening a new tab.
+navigation — each one gets its own entry in a new "Bookmarks" section,
+opening the target URL in a new tab.
 
 Cockpit has no built-in way to do this — its sidebar is built entirely
 from installed "pages," not a configurable bookmark list. This is a tiny
 generator that turns a JSON list of `{name, url}` pairs into a real,
 minimal Cockpit plugin.
+
+(An earlier version of this tool rendered each bookmark in an iframe
+*inside* Cockpit instead of opening a new tab. That doesn't work for
+anything behind an auth gate whose login page sends
+`X-Frame-Options`/`frame-ancestors` — Cloudflare Access does this, and so
+does most SSO, as standard clickjacking hardening on login pages. There's
+no way around that from this side, so new-tab links are what this tool
+actually does.)
 
 ## Requirements
 
@@ -47,20 +54,6 @@ appear in the nav.
   { "name": "Docs",              "url": "https://example.org/docs" }
 ]
 ```
-
-## Before you rely on this — iframe caveats
-
-This works reliably for **sites you control**, since you can make sure
-they don't send frame-blocking headers. It will **not** work for most
-external sites: `X-Frame-Options` and CSP `frame-ancestors` are how sites
-opt out of being embedded (anti-clickjacking protection), and that's the
-target site's own choice — nothing this tool or Cockpit does can override
-it. A blocked bookmark just renders a blank iframe, not an error you'll
-necessarily notice right away.
-
-If a site you're bookmarking sits behind its own auth (e.g. an SSO/access
-gate), the login redirect happening inside an iframe is also worth testing
-per-site — some identity providers handle that fine, some don't.
 
 ## License
 
