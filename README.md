@@ -1,21 +1,21 @@
 # cockpit-bookmarks
 
-Add your own bookmarks to [Cockpit](https://cockpit-project.org/)'s side
-navigation — each one gets its own entry in a new "Bookmarks" section,
-opening the target URL in a new tab.
+Add a single "Bookmarks" entry to [Cockpit](https://cockpit-project.org/)'s
+side navigation. Clicking it shows every bookmark from your config as a
+button, opening the target URL in a new tab.
 
 Cockpit has no built-in way to do this — its sidebar is built entirely
 from installed "pages," not a configurable bookmark list. This is a tiny
 generator that turns a JSON list of `{name, url}` pairs into a real,
 minimal Cockpit plugin.
 
-(An earlier version of this tool rendered each bookmark in an iframe
-*inside* Cockpit instead of opening a new tab. That doesn't work for
-anything behind an auth gate whose login page sends
-`X-Frame-Options`/`frame-ancestors` — Cloudflare Access does this, and so
-does most SSO, as standard clickjacking hardening on login pages. There's
-no way around that from this side, so new-tab links are what this tool
-actually does.)
+(Two earlier versions of this tool worked differently. One rendered each
+bookmark in an iframe *inside* Cockpit instead of opening a new tab —
+doesn't work for anything behind an auth gate whose login page sends
+`X-Frame-Options`/`frame-ancestors`, which Cloudflare Access does, and so
+does most SSO, as standard clickjacking hardening. The other gave each
+bookmark its own nav entry/page instead of one consolidated page. Both
+were reasonable designs — this is just the version this tool settled on.)
 
 ## Requirements
 
@@ -30,7 +30,7 @@ $EDITOR bookmarks.json          # add your own name/url pairs
 python3 generate.py bookmarks.json
 ```
 
-Reload Cockpit in your browser — you'll see a new "Bookmarks" section in
+Reload Cockpit in your browser — you'll see a new "Bookmarks" entry in
 the side nav. `bookmarks.json` is git-ignored on purpose, so your own
 config never ends up committed if you fork or edit in place.
 

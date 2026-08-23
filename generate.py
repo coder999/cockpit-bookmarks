@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """
-cockpit-bookmarks — generate a Cockpit plugin that shows your own
-bookmarks as their own section in Cockpit's side nav. Each entry opens
-its target URL in a new tab.
+cockpit-bookmarks — generate a Cockpit plugin that adds a single
+"Bookmarks" entry to Cockpit's side nav. Clicking it shows every bookmark
+from your config as a button that opens in a new tab.
 
-(An earlier version of this tool rendered the target in an iframe inside
+(An earlier version of this tool rendered targets in an iframe inside
 Cockpit itself. That doesn't work for anything behind an auth gate that
 sends X-Frame-Options/CSP frame-ancestors on its login page — Cloudflare
 Access does exactly this, and most SSO providers do too, as standard
 anti-clickjacking hardening on login pages. There's no way around that
-from this side. New-tab links work reliably regardless.)
+from this side. New-tab links work reliably regardless. A later version
+gave each bookmark its own nav entry/page; this version consolidates
+them all onto one page behind a single nav entry instead.)
 
 Usage:
     python3 generate.py bookmarks.json
@@ -22,25 +24,30 @@ import argparse
 import html
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
-LINK_TEMPLATE = """<!doctype html>
+PAGE_TEMPLATE = """<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
-<title>{title}</title>
+<title>Bookmarks</title>
 <style>
   html, body {{
-    margin: 0; padding: 0; height: 100%;
-    display: flex; align-items: center; justify-content: center;
+    margin: 0; padding: 2em;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background: #f0f0f0;
   }}
+  ul {{
+    list-style: none;
+    margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 0.75em;
+    max-width: 24em;
+  }}
   a {{
-    padding: 0.9em 1.6em;
-    font-size: 1.1em;
+    display: block;
+    padding: 0.9em 1.2em;
+    font-size: 1.05em;
     text-decoration: none;
     color: #fff;
     background: #0066cc;
@@ -50,26 +57,14 @@ LINK_TEMPLATE = """<!doctype html>
 </style>
 </head>
 <body>
-<a href="{href}" target="_blank" rel="noopener noreferrer">Open {title} &#8599;</a>
+<ul>
+{items}
+</ul>
 </body>
 </html>
 """
 
-
-def slugify(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return slug or "bookmark"
-
-
-def unique_slug(name: str, seen: set) -> str:
-    base = slugify(name)
-    slug = base
-    n = 2
-    while slug in seen:
-        slug = f"{base}-{n}"
-        n += 1
-    seen.add(slug)
-    return slug
+ITEM_TEMPLATE = '  <li><a href="{href}" target="_blank" rel="noopener noreferrer">{title} &#8599;</a></li>'
 
 
 def main() -> None:
@@ -107,30 +102,39 @@ def main() -> None:
 
     target.mkdir(parents=True, exist_ok=True)
 
-    menu = {}
-    seen_slugs: set = set()
+    # Clear out any stale per-bookmark files from an older version of this
+    # tool (it used to generate one HTML file per bookmark) so they don't
+    # linger as dead files after switching to the single-page layout.
+    for old in target.glob("*.html"):
+        if old.name != "index.html":
+            old.unlink()
+
+    items = []
     for i, entry in enumerate(bookmarks):
         if "name" not in entry or "url" not in entry:
             sys.exit(f'Entry {i} is missing "name" or "url": {entry}')
-        name, url = entry["name"], entry["url"]
-        slug = unique_slug(name, seen_slugs)
-
-        menu[slug] = {"label": name, "order": (i + 1) * 10}
-
-        html_out = LINK_TEMPLATE.format(
-            title=html.escape(name),
-            href=html.escape(url, quote=True),
+        items.append(
+            ITEM_TEMPLATE.format(
+                title=html.escape(entry["name"]),
+                href=html.escape(entry["url"], quote=True),
+            )
         )
-        (target / f"{slug}.html").write_text(html_out)
 
-    manifest = {"version": 0, "name": "bookmarks", "menu": menu}
+    page = PAGE_TEMPLATE.format(items="\n".join(items))
+    (target / "index.html").write_text(page)
+
+    manifest = {
+        "version": 0,
+        "name": "bookmarks",
+        "menu": {"index": {"label": "Bookmarks", "order": 10}},
+    }
     (target / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
-    print(f"Installed {len(bookmarks)} bookmark(s) to {target}")
+    print(f"Installed {len(bookmarks)} bookmark(s) to {target} (single page)")
     if args.system:
         print("Run: sudo systemctl try-restart cockpit   (or just reload Cockpit in your browser)")
     else:
-        print('Reload Cockpit in your browser — look for the new "Bookmarks" section in the side nav.')
+        print('Reload Cockpit in your browser — look for the new "Bookmarks" entry in the side nav.')
 
 
 if __name__ == "__main__":
